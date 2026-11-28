@@ -56,28 +56,15 @@ func header_lines() -> Array:
 
 # Put an item in the first free spot. Returns false if there is no room.
 func try_place(item: Dictionary) -> bool:
-	var cells := inventory_cells()
-	var s: Vector2i = item["size"]
-	for y in cells.y:
-		for x in cells.x:
-			if x + s.x > cells.x or y + s.y > cells.y:
-				continue
-			var r := Rect2i(Vector2i(x, y), s)
-			var clash := false
-			for other in stored:
-				var ot: Vector2i = other["tile"]
-				var os: Vector2i = other["size"]
-				if Rect2i(ot, os).intersects(r):
-					clash = true
-					break
-			if not clash:
-				item["tile"] = Vector2i(x, y)
-				stored.append(item)
-				return true
-	return false
+	var spot := ItemShape.find_spot(ItemShape.occupied_map(stored), inventory_cells(), item, false)
+	if spot.is_empty():
+		return false
+	item["tile"] = spot[0]
+	stored.append(item)
+	return true
 
 func _add_test_items() -> void:
-	var placements := [["sword", Vector2i(0, 0)], ["filament", Vector2i(2, 0)], ["battery", Vector2i(4, 0)]]
+	var placements := [["tow_hook", Vector2i(0, 0)], ["filament", Vector2i(2, 0)], ["battery", Vector2i(4, 0)]]
 	for p in placements:
 		var item := ItemDB.make_item(str(p[0]))
 		item["tile"] = p[1]

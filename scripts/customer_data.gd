@@ -389,21 +389,8 @@ func _roll_items(ids: Array) -> void:
 
 # Put the item in the first free spot of the grid
 func _auto_place(it: Dictionary) -> bool:
-	var cells := GRID_BIG * GRID_SUB
-	var s: Vector2i = it["size"]
-	for y in cells.y:
-		for x in cells.x:
-			if x + s.x > cells.x or y + s.y > cells.y:
-				continue
-			var r := Rect2i(Vector2i(x, y), s)
-			var clash := false
-			for other in inventory:
-				var ot: Vector2i = other["tile"]
-				var os: Vector2i = other["size"]
-				if Rect2i(ot, os).intersects(r):
-					clash = true
-					break
-			if not clash:
-				it["tile"] = Vector2i(x, y)
-				return true
-	return false
+	var spot := ItemShape.find_spot(ItemShape.occupied_map(inventory), GRID_BIG * GRID_SUB, it, false)
+	if spot.is_empty():
+		return false
+	it["tile"] = spot[0]
+	return true

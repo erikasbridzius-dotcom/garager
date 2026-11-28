@@ -48,6 +48,7 @@ var _held_src_hand := -1             # the hand it came from (-1 if it came from
 var _held_src_tile := Vector2i.ZERO
 var _held_src_size := Vector2i.ONE
 var _held_off := Vector2i.ZERO
+var _held_src_cells: Array = []      # the shape it had when picked up (empty = a plain rectangle)
 
 var _tip_on := false
 var _toast := ""
@@ -115,61 +116,46 @@ func _on_right_click(p: Vector2) -> void:
 			_flash("Put the box on a shelf, then right-click it to unpack")
 
 func _bigger_first(a: Dictionary, b: Dictionary) -> bool:
-	var sa: Vector2i = a["size"]
-	var sb: Vector2i = b["size"]
-	return sa.x * sa.y > sb.x * sb.y
+	return ItemShape.cells_of(a).size() > ItemShape.cells_of(b).size()
 
 # Moves everything in the box into the shelf, but only if all of it fits
 func _try_unpack(tag: FurnitureTag, idx: int) -> void:
 	var box: Dictionary = tag.stored[idx]
 	var contents: Array = box.get("contents", [])
 	var cells := tag.inventory_cells()
-	var occupied: Array[Rect2i] = []
+	var others: Array = []
 	for i in tag.stored.size():
-		if i == idx:
-			continue   # the box's own space will be free
-		var e: Dictionary = tag.stored[i]
-		occupied.append(Rect2i(e["tile"], e["size"]))
+		if i != idx:   # the box's own space will be free
+			others.append(tag.stored[i])
+	var occupied := ItemShape.occupied_map(others)
 	var order := contents.duplicate()
 	order.sort_custom(_bigger_first)
-	var spots: Array[Rect2i] = []
+	var spots: Array = []   # per item: [tile, turns], or [] when there is no room
 	var missing := 0
 	for it in order:
-		var r := _find_spot(occupied, cells, it["size"])
-		if r.size == Vector2i.ZERO:
+		var spot := ItemShape.find_spot(occupied, cells, it)
+		if spot.is_empty():
 			missing += 1
 		else:
-			occupied.append(r)
-		spots.append(r)
+			var probe := {"size": it["size"], "tile": spot[0]}
+			if it.has("cells"):
+				probe["cells"] = (it["cells"] as Array).duplicate()
+			for k in int(spot[1]):
+				ItemShape.rotate(probe, true)
+			ItemShape.mark(occupied, probe)
+		spots.append(spot)
 	if missing > 0:
 		_flash("Not enough room: %d of %d items won't fit" % [missing, order.size()])
 		return
 	tag.stored.remove_at(idx)
 	for i in order.size():
 		var item: Dictionary = order[i]
-		item["tile"] = spots[i].position
-		item["size"] = spots[i].size
+		for k in int(spots[i][1]):
+			ItemShape.rotate(item, true)
+		item["tile"] = spots[i][0]
 		tag.stored.append(item)
 	_flash("Unpacked %d items" % order.size())
 	queue_redraw()
-
-# First free spot for an item of size s (tries it rotated too). Returns an empty Rect2i if none.
-func _find_spot(occupied: Array[Rect2i], cells: Vector2i, s: Vector2i) -> Rect2i:
-	for rotated in [false, true]:
-		var sz := Vector2i(s.y, s.x) if rotated else s
-		for y in cells.y:
-			for x in cells.x:
-				if x + sz.x > cells.x or y + sz.y > cells.y:
-					continue
-				var r := Rect2i(Vector2i(x, y), sz)
-				var clash := false
-				for o in occupied:
-					if o.intersects(r):
-						clash = true
-						break
-				if not clash:
-					return r
-	return Rect2i()
 
 # ----- wholesale button in a customer's trade window -----
 
@@ -462,20 +448,18 @@ func _entry_at(tag: FurnitureTag, cell: Vector2i) -> int:
 	for i in range(tag.stored.size() - 1, -1, -1):
 		var e: Dictionary = tag.stored[i]
 		var t: Vector2i = e["tile"]
-		var s: Vector2i = e["size"]
-		if Rect2i(t, s).has_point(cell):
+		if ItemShape.has_cell(e, cell - t):
 			return i
 	return -1
 
-func _fits(tag: FurnitureTag, tile: Vector2i, isize: Vector2i) -> bool:
+# Can this item (with its shape) go at this tile of the container?
+func _fits(tag: FurnitureTag, tile: Vector2i, item: Dictionary) -> bool:
 	var c := tag.inventory_cells()
-	if tile.x < 0 or tile.y < 0 or tile.x + isize.x > c.x or tile.y + isize.y > c.y:
-		return false
-	var r := Rect2i(tile, isize)
-	for e in tag.stored:
-		var t: Vector2i = e["tile"]
-		var s: Vector2i = e["size"]
-		if Rect2i(t, s).intersects(r):
+	var used := ItemShape.occupied_map(tag.stored)
+	for v in ItemShape.cells_of(item):
+		var cv: Vector2i = v
+		var p := tile + cv
+		if p.x < 0 or p.y < 0 or p.x >= c.x or p.y >= c.y or used.has(p):
 			return false
 	return true
 
@@ -582,6 +566,7 @@ func _on_press(p: Vector2) -> void:
 			_held_src_hand = hi
 			_held_src_tile = Vector2i.ZERO
 			_held_src_size = hs
+			_held_src_cells = ItemShape.cells_copy(it)
 			_held_off = Vector2i(floori(hs.x / 2.0), floori(hs.y / 2.0))
 			hands[hi] = {}
 			if it.get("two_handed", false):
@@ -619,6 +604,10 @@ func _on_press(p: Vector2) -> void:
 		var idx := _entry_at(part.tag, cell)
 		if idx >= 0:
 			var e: Dictionary = part.tag.stored[idx]
+			if part.tag.machine != null and part.tag.machine.slot_locked(part.tag.slot):
+				_flash("Locked while the printer is printing")
+				queue_redraw()
+				return
 			if trd != null:
 				if not e.get("for_sale", false):
 					trd.note = "Not for sale"
@@ -631,6 +620,7 @@ func _on_press(p: Vector2) -> void:
 			_held_src_hand = -1
 			_held_src_tile = e["tile"]
 			_held_src_size = e["size"]
+			_held_src_cells = ItemShape.cells_copy(e)
 			_held_off = cell - _held_src_tile
 	queue_redraw()
 
@@ -645,8 +635,7 @@ func _on_release(p: Vector2) -> void:
 		if part != null:
 			var cell := _cell_in(w, part, p)
 			var tile := cell - _held_off
-			var hsize: Vector2i = _held["size"]
-			if _in_grid(part, cell) and _fits(part.tag, tile, hsize):
+			if _in_grid(part, cell) and _fits(part.tag, tile, _held):
 				var why := _trade_check(part.tag)
 				if why == "":
 					_trade_commit(part.tag)
@@ -691,6 +680,10 @@ func _on_release(p: Vector2) -> void:
 func _return_held() -> void:
 	_held["tile"] = _held_src_tile
 	_held["size"] = _held_src_size
+	if _held_src_cells.is_empty():
+		_held.erase("cells")
+	else:
+		_held["cells"] = _held_src_cells.duplicate()
 	if _held_src_hand >= 0:
 		hands[_held_src_hand] = _held
 		hand_changed.emit(_held_src_hand, hands[_held_src_hand])
@@ -708,7 +701,7 @@ func _rotate_held(clockwise: bool) -> void:
 		new_off = Vector2i(s.y - 1 - off.y, off.x)
 	else:
 		new_off = Vector2i(off.y, s.x - 1 - off.x)
-	_held["size"] = Vector2i(s.y, s.x)
+	ItemShape.rotate(_held, clockwise)
 	_held_off = new_off
 	queue_redraw()
 
@@ -782,6 +775,13 @@ func _tooltip_lines(e: Dictionary) -> Array:
 		lines.append(["Purchased for: —", grey])
 	if e.get("for_sale", false):
 		lines.append(["Asking: § %d" % int(e.get("ask", 0)), gold])
+	if e.has("recipe"):
+		var r: Dictionary = e["recipe"]
+		var out_def: Dictionary = ItemDB.defs.get(str(r["output"]), {})
+		var in_def: Dictionary = ItemDB.defs.get(str(r["needs"]), {})
+		lines.append(["Prints: %s" % out_def.get("name", r["output"]), gold])
+		lines.append(["Needs: %dx %s" % [int(r.get("count", 1)), in_def.get("name", r["needs"])], grey])
+		lines.append(["Work: %d" % int(r["work"]), grey])
 	if e.get("two_handed", false):
 		lines.append(["Two-handed", grey])
 	lines.append(["Est. value: § %d" % ItemDB.value_of(e), gold])
@@ -840,7 +840,7 @@ func _draw_slot_item(font: Font, slot: Rect2, item: Dictionary) -> void:
 	if item.get("is_box", false):
 		nm = "Box x%d" % (item.get("contents", []) as Array).size()
 	var cp := minf(minf((slot.size.x - 12.0) / s.x, (slot.size.y - 12.0) / s.y), 28.0)
-	_draw_item(font, slot.get_center() - Vector2(s) * cp / 2.0, cp, s, col, nm, 1.0)
+	_draw_item(font, slot.get_center() - Vector2(s) * cp / 2.0, cp, s, col, nm, 1.0, item.get("cells", []))
 
 func _draw_hands(font: Font) -> void:
 	var holding := not _held.is_empty()
@@ -997,14 +997,16 @@ func _draw_part(w: Win, part: Part, font: Font, trd: CustomerData) -> void:
 		var col: Color = e.get("color", Color.WHITE)
 		var nm: String = e.get("name", "?")
 		var ipos := gp + Vector2(t) * cp
-		_draw_item(font, ipos, cp, s, col, nm, 1.0)
+		_draw_item(font, ipos, cp, s, col, nm, 1.0, e.get("cells", []))
 		if trd != null:
-			var r := Rect2(ipos, Vector2(s) * cp).grow(-2.0)
 			if e.get("for_sale", false):
+				var r := Rect2(ipos, Vector2(s) * cp).grow(-2.0)
 				draw_string(font, Vector2(r.position.x + 3.0, r.end.y - 3.0), "§%d" % int(e.get("ask", 0)),
-					HORIZONTAL_ALIGNMENT_LEFT, maxf(r.size.x - 4.0, 1.0), 12, Color(1, 0.9, 0.3))
+					HORIZONTAL_ALIGNMENT_LEFT, maxf(r.size.x - 4.0, 1.0), 12, Color(1, 1, 0.3))
 			else:
-				draw_rect(r, Color(0, 0, 0, 0.5))
+				for c in ItemShape.cells_of(e):
+					var cv: Vector2i = c
+					draw_rect(Rect2(ipos + Vector2(cv) * cp, Vector2(cp, cp)), Color(0, 0, 0, 0.5))
 
 func _draw_held(font: Font) -> void:
 	var p := get_local_mouse_position()
@@ -1017,18 +1019,29 @@ func _draw_held(font: Font) -> void:
 		if part != null:
 			var cell := _cell_in(w, part, p)
 			var tile := cell - _held_off
-			var ok := _fits(part.tag, tile, hsize) and _trade_check(part.tag) == ""
+			var ok := _fits(part.tag, tile, _held) and _trade_check(part.tag) == ""
 			var tint: Color = col if ok else Color(0.9, 0.2, 0.2)
-			_draw_item(font, _part_origin(w, part) + Vector2(tile) * part.cp, part.cp, hsize, tint, nm, 0.8)
+			_draw_item(font, _part_origin(w, part) + Vector2(tile) * part.cp, part.cp, hsize, tint, nm, 0.8, _held.get("cells", []))
 			return
 	var cp := 28.0
 	if not windows.is_empty():
 		cp = windows[windows.size() - 1].parts[0].cp
 	var pos := p - (Vector2(_held_off) + Vector2(0.5, 0.5)) * cp
-	_draw_item(font, pos, cp, hsize, col, nm, 0.8)
+	_draw_item(font, pos, cp, hsize, col, nm, 0.8, _held.get("cells", []))
 
-func _draw_item(font: Font, pos: Vector2, cp: float, isize: Vector2i, col: Color, nm: String, alpha: float) -> void:
-	var r := Rect2(pos, Vector2(isize) * cp).grow(-2.0)
-	draw_rect(r, Color(col.r, col.g, col.b, alpha))
-	draw_string(font, r.position + Vector2(4, 14), nm, HORIZONTAL_ALIGNMENT_LEFT,
-		maxf(r.size.x - 6.0, 1.0), 12, Color(1, 1, 1, alpha))
+func _draw_item(font: Font, pos: Vector2, cp: float, isize: Vector2i, col: Color, nm: String, alpha: float, cells: Array = []) -> void:
+	var fill := Color(col.r, col.g, col.b, alpha)
+	if cells.is_empty():
+		var r := Rect2(pos, Vector2(isize) * cp).grow(-2.0)
+		draw_rect(r, fill)
+		draw_string(font, r.position + Vector2(4, 14), nm, HORIZONTAL_ALIGNMENT_LEFT,
+			maxf(r.size.x - 6.0, 1.0), 12, Color(1, 1, 1, alpha))
+		return
+	var first := Vector2i(9999, 9999)
+	for c in cells:
+		var v: Vector2i = c
+		draw_rect(Rect2(pos + Vector2(v) * cp, Vector2(cp, cp)), fill)
+		if v.y < first.y or (v.y == first.y and v.x < first.x):
+			first = v
+	draw_string(font, pos + Vector2(first) * cp + Vector2(4, 14), nm, HORIZONTAL_ALIGNMENT_LEFT,
+		maxf(isize.x * cp - 6.0, 1.0), 12, Color(1, 1, 1, alpha))

@@ -42,6 +42,20 @@ func make_item(id: String) -> Dictionary:
 		item["two_handed"] = true
 	if d.has("charge"):
 		item["charge"] = int(d["charge"])
+	if d.has("recipe"):
+		item["recipe"] = (d["recipe"] as Dictionary).duplicate(true)
+	if d.has("shape"):
+		var rows: Array = d["shape"]
+		var cells: Array = []
+		var width := 0
+		for y in rows.size():
+			var row := str(rows[y])
+			width = maxi(width, row.length())
+			for x in row.length():
+				if row[x] == "#":
+					cells.append(Vector2i(x, y))
+		item["cells"] = cells
+		item["size"] = Vector2i(width, rows.size())
 	return item
 
 func has_all_tags(entry: Dictionary, wanted: Array) -> bool:

@@ -43,6 +43,10 @@ func process_day() -> void:
 func status_lines() -> Array:
 	return [status]
 
+# True if items can't be taken out of / put into this section right now
+func slot_locked(_slot: String) -> bool:
+	return false
+
 # Info panel: lines are [text, Color]. Keep it to about 5 lines.
 func info_lines() -> Array:
 	return []
