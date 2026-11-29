@@ -26,6 +26,8 @@ func is_openable() -> bool:
 	return true
 
 func _on_day_changed(_day: int) -> void:
+	if packed:
+		return
 	process_day()
 
 # ----- override these -----

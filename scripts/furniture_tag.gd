@@ -16,6 +16,7 @@ var layout_row := 0   # for machine sections: which row of the machine window it
 var cell_scale := 1.0  # machine sections: draw this section's cells bigger (a tiny battery slot, a workbench grid)
 var take_only := false   # nothing can be dropped into this container (the wholesale box)
 var header_provider: Callable = Callable()  # optional: returns up to 3 text lines shown under the title
+var packed := false   # true while the furniture is in a box
 
 var rot_steps := 0
 var start_rot_y := 0.0
@@ -69,3 +70,22 @@ func _add_test_items() -> void:
 		var item := ItemDB.make_item(str(p[0]))
 		item["tile"] = p[1]
 		stored.append(item)
+
+# The box item you carry. Size is in small inventory cells (2 per footprint tile).
+func make_packed_item() -> Dictionary:
+	return {
+		"id": "packed_furniture", "is_furniture": true, "two_handed": true,
+		"name": "Packed " + get_display_name(),
+		"size": Vector2i(clampi(footprint.x * 2, 1, 8), clampi(footprint.y * 2, 1, 12)),
+		"color": color, "categories": ["furniture"], "tags": [], "price": 0,
+		"tile": Vector2i.ZERO, "furniture": self, "footprint": footprint,
+	}
+
+# Takes the furniture out of the world (it stays alive, with its contents, below the floor)
+func pack_away() -> void:
+	var body := get_parent() as Node3D
+	body.set_meta("home_y", body.global_position.y)
+	packed = true
+	remove_from_group("furniture_tag")   # no longer hoverable or shown in the layout editor
+	body.visible = false
+	body.global_position.y -= 1000.0     # so its collision can't block anything

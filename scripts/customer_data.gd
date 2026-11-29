@@ -36,6 +36,8 @@ var wants_category := ""                 # the category of item they want ("" = 
 var wants_tags: Array = []               # qualities the item must have (empty = they don't care)
 var wants_not: Array = []                # tags they refuse, e.g. "stolen" = clean goods only
 
+var favour := 0   # market value given away above their budget (for faction rep later)
+
 static var _razor_day := -1              # Razor visits at most once a day
 const RAZOR_CHANCE := 0.12
 var fence := false                       # buys stolen and illegal goods (Razor)
@@ -188,8 +190,8 @@ func sale_problem(entry: Dictionary) -> String:
 	if fence:
 		if not _is_shady(entry):
 			return "Only stolen or illegal goods"
-		if offer_for(entry) > budget:
-			return "Budget too low (§%d)" % offer_for(entry)
+		if budget <= 0:
+			return "Out of budget"
 		return ""
 	if not has_wants():
 		return "Doesn't need anything"
@@ -203,24 +205,32 @@ func sale_problem(entry: Dictionary) -> String:
 		if not tags.has(t):
 			return "Wants %s quality" % str(t).replace("_", " ")
 	var offer_price := offer_for(entry)
-	if offer_price > budget:
-		return "Budget too low (§%d)" % offer_price
+	if budget <= 0:
+		return "Out of budget"
 	return ""
 
-# The player sold `entry` to this customer. Returns the money to pay.
 func receive_sale(entry: Dictionary) -> int:
-	var price := offer_for(entry)
+	var worth := offer_for(entry)
+	var price := mini(worth, budget)   # over budget: they pay what is left, the rest is a favour
 	budget -= price
-	wants_category = ""
-	wants_tags = []
-	wants_not = []
+	favour += worth - price
 	entry["for_sale"] = false
 	entry.erase("ask")
 	entry.erase("bought")
 	traded = true
-	note = "Sold %s for §%d" % [entry["name"], price]
+	if worth > price:
+		note = "Sold %s for §%d (worth §%d, a favour)" % [entry["name"], price, worth]
+	else:
+		note = "Sold %s for §%d" % [entry["name"], price]
+	if budget <= 0:
+		_clear_wants()   # budget spent, nothing more to buy
 	check_done()
 	return price
+
+func _clear_wants() -> void:
+	wants_category = ""
+	wants_tags = []
+	wants_not = []
 
 # The player bought `entry` from this customer.
 func complete_purchase(entry: Dictionary) -> void:
@@ -437,7 +447,7 @@ func _roll_wants(ids: Array) -> void:
 	# some only want clean (not stolen) goods
 	if randf() < 0.2:
 		wants_not = ["stolen"]
-	budget = roundi(ItemDB.value_of(ref) * pay_factor * randf_range(1.1, 2.0))
+	budget = roundi(ItemDB.value_of(ref) * pay_factor * randf_range(1.5, 4.0))
 
 func _roll_items(ids: Array) -> void:
 	for i in 1 + randi() % 3:

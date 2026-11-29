@@ -10,7 +10,7 @@
   "items": [
 
 	{"id":"sword","name":"Makeshift Sword","size":[1,4],"color":"#9aa5c8","price":45,"categories":["weapon"],"tags":["makeshift"]},
-	{"id":"printed_pistol","name":"3D Printed Pistol","size":[2,1],"color":"#3a3a44","price":90,"categories":["weapon"],"tags":["makeshift"]},
+	{"id":"printed_pistol","name":"3D Printed Pistol","shape":["####","####","...#"],"color":"#3a3a44","price":90,"categories":["weapon"],"tags":["makeshift"]},
 
 	{"id":"knife","name":"Kitchen Knife","size":[1,2],"color":"#b8bcc4","price":18,"categories":["weapon","tool"],"tags":["undamaged"]},
 	{"id":"rusty_knife","name":"Rusty Knife","size":[1,2],"color":"#8a6a4a","price":18,"restores_to":"knife","categories":["weapon","tool"],"tags":["rusty"]},

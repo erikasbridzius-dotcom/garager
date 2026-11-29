@@ -74,6 +74,7 @@ transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, -3.4, 1, 5.6)
 
 [node name="WorkbenchTag" type="Node" parent="Level/Workbench" unique_id=1194193852]
 script = ExtResource("2_763b7")
+color = Color(0.9137255, 0.62352943, 0, 1)
 metadata/_custom_type_script = "uid://du6r8s7vu2fm0"
 
 [node name="Printer" parent="Level" unique_id=1862603119 instance=ExtResource("1_e23gp")]
@@ -264,5 +265,3 @@ entrance = NodePath("../Level/Entrance")
 counter_spot = NodePath("../Level/CounterSpot")
 open_button = NodePath("../Level/OpenButton/OpenShopTag")
 layout_editor = NodePath("../ShopEditor")
-customers_per_day = null
-arrival_delay = null

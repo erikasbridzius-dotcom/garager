@@ -28,6 +28,41 @@ var _drag_start_tile := Vector2i.ZERO
 var _drag_start_size := Vector2i.ONE
 var _drag_rot_delta := 0
 
+signal placement_finished(item: Item)
+
+var placing: Item = null   # packed furniture stuck to the mouse
+var _place_ok := false
+
+func is_placing() -> bool:
+	return placing != null
+
+func begin_placing(tag: FurnitureTag) -> void:
+	placing = Item.new()
+	placing.tag = tag
+	placing.size = tag.size_for(tag.rot_steps)
+	placing.tile = Vector2i(-100, -100)
+	_place_ok = false
+	hovered = null
+	selected = null
+	queue_redraw()
+
+func end_placing() -> void:
+	placing = null
+	queue_redraw()
+
+func rotate_placing(clockwise: bool) -> void:
+	if placing == null:
+		return
+	placing.tag.rot_steps += 1 if clockwise else -1
+	placing.size = Vector2i(placing.size.y, placing.size.x)
+	_update_placing(get_local_mouse_position())
+
+func _update_placing(pos: Vector2) -> void:
+	_mouse_pos = pos
+	placing.tile = _mouse_to_tile(pos) - placing.size / 2   # the mouse holds its middle
+	_place_ok = _can_place(null, placing.tile, placing.size) and not _in_zone(placing.tile, placing.size)
+	queue_redraw()
+
 func clear_items() -> void:
 	items.clear()
 	selected = null
@@ -123,6 +158,18 @@ func _finish_drag() -> void:
 	queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
+	if placing != null:
+		if event is InputEventMouseMotion:
+			_update_placing(event.position)
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_update_placing(event.position)
+			if _place_ok:
+				var done := placing
+				placing = null
+				items.append(done)
+				placement_finished.emit(done)
+				queue_redraw()
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			var cell := _mouse_to_tile(event.position)
@@ -223,3 +270,10 @@ func _draw() -> void:
 		var oc := Color(1, 0.9, 0.2) if hovered.tag.movable else Color(0.7, 0.7, 0.7)
 		draw_rect(hr, oc, false, 3.0)
 		_draw_label(hovered.tag.get_display_name())
+	if placing != null:
+		var pr := Rect2(o + Vector2(placing.tile) * cp, Vector2(placing.size) * cp)
+		draw_rect(pr, Color(0.3, 0.9, 0.4, 0.55) if _place_ok else Color(0.9, 0.25, 0.25, 0.55))
+		draw_rect(pr, Color.WHITE, false, 2.0)
+		_draw_label(placing.tag.get_display_name())
+		draw_string(ThemeDB.fallback_font, Vector2(20, 28), "Click to place    R rotate    Esc cancel",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)

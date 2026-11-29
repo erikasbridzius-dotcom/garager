@@ -15,6 +15,8 @@ const RISE_TILT := 25.0   # how much it tilts downward while lifting (degrees)
 @onready var grid: LayoutGrid = $LayoutGrid
 @onready var inventory_panel: InventoryPanel = $InventoryPanel
 
+var _placing_entry: Dictionary = {}
+
 var cam: Camera3D
 var _cam_pos: Vector3
 var _cam_rot: Vector3
@@ -23,6 +25,8 @@ var transitioning := false
 var locked := false
 
 func _ready() -> void:
+	grid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # always cover the whole screen
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cam = player.get_node("Camera3D")
 	fade.color = Color.BLACK
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -30,9 +34,21 @@ func _ready() -> void:
 	grid.visible = false
 	grid.item_moved.connect(_on_item_moved)
 	grid.item_rotated.connect(_on_item_rotated)
+	inventory_panel.place_requested.connect(_on_place_requested)
+	grid.placement_finished.connect(_on_placement_finished)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if grid.is_placing():
+		if event.keycode == KEY_ESCAPE or event.keycode == KEY_M:
+			grid.end_placing()
+			_placing_entry = {}
+			if editing and not transitioning:
+				_close()
+		elif event.keycode == KEY_R:
+			grid.rotate_placing(not event.shift_pressed)
+		get_viewport().set_input_as_handled()
 		return
 	if event.keycode == KEY_M:
 		if inventory_panel.has_windows():
@@ -46,6 +62,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			_open()
 	elif event.keycode == KEY_R and editing and not transitioning and not inventory_panel.has_windows():
 		grid.try_rotate(not event.shift_pressed)
+
+func _on_place_requested(entry: Dictionary) -> void:
+	if locked:
+		inventory_panel._flash("Can't move furniture while the shop is open")
+		return
+	if editing or transitioning:
+		return
+	inventory_panel.close_all()   # frees the player
+	_placing_entry = entry
+	await _open()
+	if editing:
+		grid.begin_placing(entry["furniture"] as FurnitureTag)
+	else:
+		_placing_entry = {}
+		inventory_panel._flash("Can't do that right now")
+
+func _on_placement_finished(item: LayoutGrid.Item) -> void:
+	var tag := item.tag
+	var body := tag.get_parent() as Node3D
+	body.global_position.y = float(body.get_meta("home_y", 0.0))
+	body.visible = true
+	tag.packed = false
+	tag.add_to_group("furniture_tag")
+	_on_item_moved(item)   # sets x and z from the tile
+	var dir := -1.0 if invert_rotation else 1.0
+	body.rotation_degrees.y = tag.start_rot_y + tag.rot_steps * 90.0 * dir
+	inventory_panel.remove_packed(_placing_entry)
+	_placing_entry = {}
 
 func _open() -> void:
 	if player.busy or locked:

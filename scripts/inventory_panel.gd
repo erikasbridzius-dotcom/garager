@@ -3,6 +3,7 @@ extends Control
 
 signal all_closed
 signal hand_changed(index: int, entry: Dictionary)  # index 0 = left hand, 1 = right hand
+signal place_requested(entry: Dictionary)   # the player wants to place packed furniture
 
 const PAD := 14.0
 const TITLE_H := 34.0
@@ -107,12 +108,18 @@ func _on_right_click(p: Vector2) -> void:
 		var part := _part_at(w, p)
 		if part != null:
 			var idx := _entry_at(part.tag, _cell_in(w, part, p))
-			if idx >= 0 and part.tag.stored[idx].get("is_box", false):
-				_try_unpack(part.tag, idx)
+			if idx >= 0:
+				var e: Dictionary = part.tag.stored[idx]
+				if e.get("is_box", false):
+					_try_unpack(part.tag, idx)
+				elif e.get("is_furniture", false):
+					place_requested.emit(e)
 		return
 	if show_hands:
 		var hi := _hand_at(p)
-		if hi >= 0 and hands[hi].get("is_box", false):
+		if hi >= 0 and hands[hi].get("is_furniture", false):
+			place_requested.emit(hands[hi])
+		elif hi >= 0 and hands[hi].get("is_box", false):
 			_flash("Put the box on a shelf, then right-click it to unpack")
 
 func _bigger_first(a: Dictionary, b: Dictionary) -> bool:
@@ -156,6 +163,39 @@ func _try_unpack(tag: FurnitureTag, idx: int) -> void:
 		tag.stored.append(item)
 	_flash("Unpacked %d items" % order.size())
 	queue_redraw()
+
+# Both hands carry this item (used for packed furniture)
+func carry_two_handed(entry: Dictionary) -> bool:
+	if not can_carry_box():
+		_flash("Needs both hands free")
+		return false
+	entry["two_handed"] = true
+	entry["tile"] = Vector2i.ZERO
+	hands[0] = entry
+	hands[1] = _ghost()
+	hand_changed.emit(0, hands[0])
+	hand_changed.emit(1, hands[1])
+	queue_redraw()
+	return true
+
+# The packed furniture was placed in the shop: remove its box from the hands or from whatever shelf holds it
+func remove_packed(entry: Dictionary) -> void:
+	var f: Object = entry.get("furniture")
+	for i in 2:
+		if hands[i].get("furniture") == f:
+			hands[0] = {}
+			hands[1] = {}
+			hand_changed.emit(0, hands[0])
+			hand_changed.emit(1, hands[1])
+			queue_redraw()
+			return
+	for node in get_tree().get_nodes_in_group("furniture_tag"):
+		var tag := node as FurnitureTag
+		for j in tag.stored.size():
+			if tag.stored[j].get("furniture") == f:
+				tag.stored.remove_at(j)
+				queue_redraw()
+				return
 
 # ----- wholesale button in a customer's trade window -----
 
@@ -492,8 +532,8 @@ func _fits(tag: FurnitureTag, tile: Vector2i, item: Dictionary) -> bool:
 
 # Returns "" if putting the held item into dest (null = a hand) is allowed, else the reason why not
 func _trade_check(dest: FurnitureTag) -> String:
-	if _held.get("is_box", false) and dest != null and (dest.trader != null or dest.machine != null):
-		return "Boxes only go on shelves"
+	if (_held.get("is_box", false) or _held.get("is_furniture", false)) and dest != null and (dest.trader != null or dest.machine != null):
+		return "Only shelves take this"
 	if dest != null and dest.machine != null:
 		var why := dest.machine.accepts(dest.slot, _held)
 		if why != "":
@@ -584,6 +624,9 @@ func _on_press(p: Vector2) -> void:
 		# No window here: maybe the player is taking an item out of a hand
 		var hi := _hand_at(p) if show_hands else -1
 		if hi >= 0:
+			if Input.is_key_pressed(KEY_SHIFT):
+				_quick_from_hand(hi)
+				return
 			var it: Dictionary = hands[hi]
 			var hs: Vector2i = it["size"]
 			_held = it
@@ -647,6 +690,9 @@ func _on_press(p: Vector2) -> void:
 			_held_src_size = e["size"]
 			_held_src_cells = ItemShape.cells_copy(e)
 			_held_off = cell - _held_src_tile
+			if Input.is_key_pressed(KEY_SHIFT):
+				_quick_to_hand()
+				return
 	queue_redraw()
 
 func _on_release(p: Vector2) -> void:
@@ -699,6 +745,86 @@ func _on_release(p: Vector2) -> void:
 					_say(why2, null)
 	if not placed:
 		_return_held()
+	_held = {}
+	queue_redraw()
+
+# Shift+click on an item in a window: send it to a free hand
+func _quick_to_hand() -> void:
+	var two: bool = _held.get("two_handed", false)
+	var th := -1
+	if two:
+		if can_carry_box():
+			th = 0
+		else:
+			_flash("Needs both hands free")
+	else:
+		for i in 2:
+			if hands[i].is_empty():
+				th = i
+				break
+		if th < 0:
+			_flash("Both hands are full")
+	if th >= 0:
+		var why := _trade_check(null)   # buying from a customer: can you afford it?
+		if why == "":
+			_trade_commit(null)
+			_held["tile"] = Vector2i.ZERO
+			hands[th] = _held
+			hand_changed.emit(th, hands[th])
+			if two:
+				hands[1] = _ghost()
+				hand_changed.emit(1, hands[1])
+			_held = {}
+			_held_src = null
+			queue_redraw()
+			return
+		_say(why, null)
+	_return_held()
+	_held = {}
+	queue_redraw()
+
+# Shift+click on an item in a hand: put it in the first open window that accepts it
+# (front-most window first: customers, machine inputs, shelves, workbench)
+func _quick_from_hand(hi: int) -> void:
+	var it: Dictionary = hands[hi]
+	_held = it
+	_held_src = null
+	_held_src_hand = hi
+	var reason := ""
+	var done := false
+	for wi in range(windows.size() - 1, -1, -1):
+		for part in windows[wi].parts:
+			if part.is_info:
+				continue
+			var tag: FurnitureTag = part.tag
+			if tag.machine != null and tag.machine.slot_locked(tag.slot):
+				continue
+			var why := _trade_check(tag)
+			if why != "":
+				if reason == "":
+					reason = why
+				continue
+			var spot := ItemShape.find_spot(ItemShape.occupied_map(tag.stored), tag.inventory_cells(), it, true)
+			if spot.is_empty():
+				if reason == "":
+					reason = "No room"
+				continue
+			for k in int(spot[1]):
+				ItemShape.rotate(it, true)
+			it["tile"] = spot[0]
+			_trade_commit(tag)   # sells it if the window is a customer's
+			tag.stored.append(it)
+			hands[hi] = {}
+			hand_changed.emit(hi, hands[hi])
+			if it.get("two_handed", false):
+				hands[1 - hi] = {}
+				hand_changed.emit(1 - hi, hands[1 - hi])
+			done = true
+			break
+		if done:
+			break
+	if not done:
+		_flash(reason if reason != "" else "No open window to put it in")
 	_held = {}
 	queue_redraw()
 
@@ -781,6 +907,14 @@ func _tooltip_lines(e: Dictionary) -> Array:
 		lines.append(["Contains: %d items" % contents.size(), grey])
 		lines.append(["Worth about: § %d" % worth, gold])
 		lines.append(["Right-click on a shelf to unpack", gold])
+		return lines
+	if e.get("is_furniture", false):
+		var fp: Vector2i = e.get("footprint", Vector2i.ONE)
+		lines.append([str(e["name"]), Color.WHITE])
+		lines.append(["Packed furniture", grey])
+		lines.append(["Dimensions: %d x %d tiles" % [fp.x, fp.y], grey])
+		lines.append(["Two-handed", grey])
+		lines.append(["Right-click to place it (shop closed)", gold])
 		return lines
 	lines.append([str(e.get("name", "?")), Color.WHITE])
 	var cats: Array = e.get("categories", [])
