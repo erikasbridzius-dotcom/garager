@@ -6,13 +6,13 @@ signal day_changed(day: int)
 # A day's events change prices of items with a tag. mult above 1 = more expensive.
 # To add an event: add a line here.
 const EVENTS := [
-	{ "id": "weapon_rumour", "title": "Rumour: raiders nearby", "text": "Weapons sell for more today.", "tag": "weapon", "mult": 1.5 },
-	{ "id": "food_surplus", "title": "Food surplus", "text": "Food is cheap today.", "tag": "food", "mult": 0.7 },
-	{ "id": "food_deficit", "title": "Food shortage", "text": "Food is scarce and expensive today.", "tag": "food", "mult": 1.5 },
-	{ "id": "water_surplus", "title": "Water surplus", "text": "Water is cheap today.", "tag": "drink", "mult": 0.7 },
-	{ "id": "water_deficit", "title": "Water shortage", "text": "Water is scarce and expensive today.", "tag": "drink", "mult": 1.5 },
-	{ "id": "material_surplus", "title": "Material surplus", "text": "Materials are cheap today.", "tag": "material", "mult": 0.7 },
-	{ "id": "material_deficit", "title": "Material shortage", "text": "Materials are scarce and expensive today.", "tag": "material", "mult": 1.5 },
+	{ "id": "weapon_rumour", "title": "Rumour: raiders nearby", "text": "Weapons sell for more today.", "category": "weapon", "mult": 1.5 },
+	{ "id": "food_surplus", "title": "Food surplus", "text": "Food is cheap today.", "category": "food", "mult": 0.7 },
+	{ "id": "food_deficit", "title": "Food shortage", "text": "Food is scarce and expensive today.", "category": "food", "mult": 1.5 },
+	{ "id": "water_surplus", "title": "Water surplus", "text": "Water is cheap today.", "category": "drink", "mult": 0.7 },
+	{ "id": "water_deficit", "title": "Water shortage", "text": "Water is scarce and expensive today.", "category": "drink", "mult": 1.5 },
+	{ "id": "material_surplus", "title": "Material surplus", "text": "Materials are cheap today.", "category": "material", "mult": 0.7 },
+	{ "id": "material_deficit", "title": "Material shortage", "text": "Materials are scarce and expensive today.", "category": "material", "mult": 1.5 },
 ]
 
 const NO_EVENT_CHANCE := 0.3
@@ -77,11 +77,11 @@ func orders_due() -> Array:
 			list.append(o)
 	return list
 
-# How much today's events change the price of an item with these tags
-func event_multiplier(tags: Array) -> float:
+# How much today's events change the price of an item with these categories
+func event_multiplier(categories: Array) -> float:
 	var m := 1.0
 	for e in today_events:
-		if tags.has(e["tag"]):
+		if categories.has(e["category"]):
 			m *= float(e["mult"])
 	return m
 
@@ -92,12 +92,12 @@ func roll_events() -> void:
 	var pool := EVENTS.duplicate()
 	pool.shuffle()
 	var count := 2 if randf() < TWO_EVENT_CHANCE else 1
-	var used_tags: Array = []
+	var used: Array = []
 	for e in pool:
-		if used_tags.has(e["tag"]):
+		if used.has(e["category"]):
 			continue
 		today_events.append(e)
-		used_tags.append(e["tag"])
+		used.append(e["category"])
 		if today_events.size() >= count:
 			break
 

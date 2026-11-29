@@ -46,7 +46,7 @@ func slot_locked(slot_name: String) -> bool:
 func accepts(slot_name: String, item: Dictionary) -> String:
 	if slot_locked(slot_name):
 		return "Locked while printing"
-	var tags: Array = item.get("tags", [])
+	var cats: Array = item.get("categories", [])
 	match slot_name:
 		"battery":
 			if str(item.get("id", "")) != "battery":
@@ -59,12 +59,12 @@ func accepts(slot_name: String, item: Dictionary) -> String:
 			if not section("chip").stored.is_empty():
 				return "Already has a chip"
 		"input":
-			if not tags.has("material"):
+			if not cats.has("material"):
 				return "The printer only takes materials"
 		"output":
 			return "Output only"
 		"upgrades":
-			if not tags.has("upgrade"):
+			if not cats.has("upgrade"):
 				return "Not an upgrade module"
 	return ""
 

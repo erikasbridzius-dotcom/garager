@@ -168,8 +168,28 @@ func _wholesale_rect(w: Win) -> Rect2:
 	var y := b.position.y + PAD * 0.5 + TITLE_H + 2.0 + HEADER_H + 2.0
 	return Rect2(b.position.x + PAD, y, b.size.x - PAD * 2.0, 24.0)
 
+func _free_hands() -> int:
+	var n := 0
+	for i in 2:
+		if hands[i].is_empty():
+			n += 1
+	return n
+
+# A small purchase (1-2 items, none two-handed) goes straight into the hands instead of a box
+func _fits_in_hands(items: Array) -> bool:
+	if items.size() > 2:
+		return false
+	for it in items:
+		if it.get("two_handed", false):
+			return false
+	return true
+
 func _wholesale_problem(t: CustomerData) -> String:
-	if not can_carry_box():
+	var items := t.wholesale_items()
+	if _fits_in_hands(items):
+		if _free_hands() < items.size():
+			return "need %d free hand%s" % [items.size(), "" if items.size() == 1 else "s"]
+	elif not can_carry_box():
 		return "need both hands"
 	if GameState.money < t.wholesale_cost():
 		return "can't afford"
@@ -182,7 +202,12 @@ func _buy_wholesale(t: CustomerData) -> void:
 		queue_redraw()
 		return
 	GameState.spend(t.wholesale_cost())
-	carry_box(t.take_wholesale())
+	var items := t.take_wholesale()
+	if _fits_in_hands(items):
+		for it in items:
+			give_to_free_hand(it)
+	else:
+		carry_box(items)
 	t.traded = true
 	t.note = "You bought the whole lot"
 	t.resolved_text = "Pleasure doing business. Mind the box, it's heavy."
@@ -758,13 +783,23 @@ func _tooltip_lines(e: Dictionary) -> Array:
 		lines.append(["Right-click on a shelf to unpack", gold])
 		return lines
 	lines.append([str(e.get("name", "?")), Color.WHITE])
-	var tags: Array = e.get("tags", [])
-	var cat := str(tags[0]).capitalize() if tags.size() > 0 else "Unknown"
-	lines.append(["Type: " + cat, grey])
-	var quality := "Standard"
-	if tags.size() > 1:
-		quality = ", ".join(PackedStringArray(tags.slice(1))).capitalize()
-	lines.append(["Quality: " + quality, grey])
+	var cats: Array = e.get("categories", [])
+	var tags := ItemDB.tags_of(e)
+	var cat_text := "None"
+	if not cats.is_empty():
+		cat_text = ", ".join(PackedStringArray(cats)).capitalize()
+	lines.append(["Category: " + cat_text, grey])
+	var quality: Array = []
+	for t in tags:
+		if not ItemDB.HEAT_TAGS.has(t):
+			quality.append(t)
+	var quality_text := "Standard"
+	if not quality.is_empty():
+		quality_text = ", ".join(PackedStringArray(quality)).replace("_", " ").capitalize()
+	lines.append(["Quality: " + quality_text, grey])
+	var heat := ItemDB.heat_of(e)
+	if heat > 0:
+		lines.append(["Heat: %d%%" % heat, Color(1.0, 0.55, 0.45)])
 	var s: Vector2i = e.get("size", Vector2i.ONE)
 	lines.append(["Size: %d x %d" % [s.x, s.y], grey])
 	if e.has("charge"):

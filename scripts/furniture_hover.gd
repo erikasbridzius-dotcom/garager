@@ -140,7 +140,7 @@ func _world_aabb(root: Node3D) -> AABB:
 		var n: Node = stack.pop_back()
 		for c in n.get_children():
 			stack.append(c)
-		if n is VisualInstance3D and not n is Light3D:
+		if n is VisualInstance3D and not n is Light3D and not n is Label3D:
 			var v := n as VisualInstance3D
 			var b: AABB = v.global_transform * v.get_aabb()
 			if first:
