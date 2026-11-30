@@ -3,11 +3,13 @@
 [ext_resource type="PackedScene" uid="uid://cvvdoqwncnequ" path="res://Printer.fbx" id="1_e23gp"]
 [ext_resource type="Script" uid="uid://eyes75iu63n5" path="res://scripts/furniture_tag.gd" id="1_fgaav"]
 [ext_resource type="PackedScene" uid="uid://8mcjsi7xtwj2" path="res://M_table.fbx" id="1_gldgk"]
+[ext_resource type="PackedScene" uid="uid://dyp5equi247df" path="res://furnace.fbx" id="1_jtxfs"]
 [ext_resource type="Script" uid="uid://c58vonp3gnihr" path="res://scripts/player.gd" id="1_viryw"]
 [ext_resource type="Script" uid="uid://du6r8s7vu2fm0" path="res://scripts/workbench_tag.gd" id="2_763b7"]
 [ext_resource type="Script" uid="uid://bfw3ptfjv87cs" path="res://scripts/shop_editor.gd" id="2_blqjs"]
 [ext_resource type="Script" uid="uid://bjklfqhnklf1d" path="res://scripts/printer_tag.gd" id="2_rrolr"]
 [ext_resource type="Script" uid="uid://bor355jldaop" path="res://scripts/shutter.gd" id="2_sw5c6"]
+[ext_resource type="Script" uid="uid://bx0dwqvehiion" path="res://scripts/furnace_tag.gd" id="2_tuxin"]
 [ext_resource type="Script" uid="uid://rame8tohbu7y" path="res://scripts/held_item_view.gd" id="3_8kdgp"]
 [ext_resource type="Script" uid="uid://bym8x8scxij5m" path="res://scripts/layout_grid.gd" id="3_fgaav"]
 [ext_resource type="Script" uid="uid://cwnfys5j0wi7x" path="res://scripts/furniture_hover.gd" id="3_gmb2m"]
@@ -68,6 +70,15 @@ light_specular = 5.277
 directional_shadow_max_distance = 10.0
 
 [node name="Level" type="Node3D" parent="." unique_id=1087345079]
+
+[node name="furnace" parent="Level" unique_id=875088394 instance=ExtResource("1_jtxfs")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.9, 0.05, -11.4)
+
+[node name="FurnaceTag" type="Node" parent="Level/furnace" unique_id=1900286282]
+script = ExtResource("2_tuxin")
+footprint = Vector2i(1, 2)
+color = Color(0.9137255, 0.62352943, 0, 1)
+metadata/_custom_type_script = "uid://bx0dwqvehiion"
 
 [node name="Workbench" parent="Level" unique_id=2096598805 instance=ExtResource("1_gldgk")]
 transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, -3.4, 1, 5.6)

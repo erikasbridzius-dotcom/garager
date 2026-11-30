@@ -69,6 +69,9 @@
 	{"id":"synthetic_leather","name":"Synthetic Leather Sheet","size":[2,2],"color":"#8d594e","price":17,"categories":["material"],"tags":[]},
 	{"id":"scrap_metal","name":"Scrap Metal","size":[1,1],"color":"#7a7a84","price":3,"categories":["material"],"tags":["undamaged"]},
 	{"id":"pipe_bend","name":"Pipe Bend","color":"#7a6a5a","price":8,"shape":["#.","#.","##"],"categories":["material"],"tags":["undamaged"]},
+	{"id":"iron_ore","name":"Iron Ore","size":[1,1],"color":"#8a5a44","price":5,"categories":["material"],"tags":["undamaged"]},
+	{"id":"iron_ingot","name":"Iron Ingot","size":[2,1],"color":"#b8bcc4","price":14,"categories":["material"],"tags":["undamaged"]},
+	{"id":"iron_ingot_hq","name":"Iron Ingot","size":[2,1],"color":"#d6dbe6","price":14,"categories":["material"],"tags":["undamaged","high_quality"]},
 
 	{"id":"energy_gel","name":"Caffeinated Energy Gel","size":[1,1],"color":"#d95cba","price":11,"categories":["food","medical"],"tags":[]},
 	{"id":"holo_pet","name":"Pocket Holographic Pet","size":[1,2],"color":"#bd70d9","price":65,"categories":["toy","electronics"],"tags":[]},

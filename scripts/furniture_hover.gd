@@ -10,8 +10,20 @@ const MENU_ROW := 30.0
 var _menu_tag: FurnitureTag = null
 var _menu_pos := Vector2.ZERO
 
-var hovered: Node = null  # a FurnitureTag or an InteractTag
 var _locked := false
+
+var hovered: Node = null:   # a FurnitureTag or an InteractTag
+	set(value):
+		hovered = value
+		_sync_outline()
+
+@export var box_outline := false   # true = the old 2D box instead of the mesh outline
+@export var outline_color := Color(1.0, 0.9, 0.2)
+@export var outline_width := 0.025   # in metres
+
+var _outline_root: Node3D = null
+var _outlined: Array[GeometryInstance3D] = []
+var _outline_mat: ShaderMaterial = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -28,6 +40,9 @@ func _ready() -> void:
 		set_process_unhandled_input(false)
 		return
 	inventory_panel.all_closed.connect(_on_all_closed)
+	for n in get_tree().get_nodes_in_group("furniture_tag"):
+		var t := n as FurnitureTag
+		print("TAG ", t.get_parent().name, "  script=", t.get_script().get_global_name(), "  aabb=", _world_aabb(t.get_parent() as Node3D))
 
 func _process(_delta: float) -> void:
 	if _menu_tag != null:
@@ -73,6 +88,53 @@ func _over_ui() -> bool:
 		if n.blocks_point(mp):
 			return true
 	return false
+
+func _get_outline_material() -> ShaderMaterial:
+	if _outline_mat == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode cull_front, unshaded;
+uniform vec4 color : source_color = vec4(1.0, 0.9, 0.2, 1.0);
+uniform float width = 0.025;
+void vertex() {
+	float s = length(MODEL_MATRIX[0].xyz);   // so the width is in metres even on a scaled model
+	VERTEX += NORMAL * width / s;
+}
+void fragment() {
+	ALBEDO = color.rgb;
+}
+"""
+		_outline_mat = ShaderMaterial.new()
+		_outline_mat.shader = sh
+	_outline_mat.set_shader_parameter("color", outline_color)
+	_outline_mat.set_shader_parameter("width", outline_width)
+	return _outline_mat
+
+# Outlines the meshes of whatever is hovered, and removes the outline from the previous one
+func _sync_outline() -> void:
+	var root: Node3D = null
+	if not box_outline and hovered != null and is_instance_valid(hovered):
+		root = hovered.get_parent() as Node3D
+	if root == _outline_root:
+		return
+	for g in _outlined:
+		if is_instance_valid(g):
+			g.material_overlay = null
+	_outlined.clear()
+	_outline_root = root
+	if root == null:
+		return
+	var mat := _get_outline_material()
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D or n is CSGShape3D:
+			var g := n as GeometryInstance3D
+			g.material_overlay = mat
+			_outlined.append(g)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _menu_tag != null:
@@ -243,6 +305,12 @@ func _draw() -> void:
 	_draw_menu()
 	if hovered == null:
 		return
+	if box_outline:
+		_draw_box()
+	if hovered is InteractTag:
+		_draw_prompt((hovered as InteractTag).prompt)
+
+func _draw_box() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -257,8 +325,6 @@ func _draw() -> void:
 		lo = Vector2(minf(lo.x, sp.x), minf(lo.y, sp.y))
 		hi = Vector2(maxf(hi.x, sp.x), maxf(hi.y, sp.y))
 	draw_rect(Rect2(lo, hi - lo).grow(3.0), Color(1, 0.9, 0.2, 0.9), false, 2.0)
-	if hovered is InteractTag:
-		_draw_prompt((hovered as InteractTag).prompt)
 
 func _draw_prompt(text: String) -> void:
 	var font := ThemeDB.fallback_font

@@ -65,7 +65,7 @@ func try_place(item: Dictionary) -> bool:
 	return true
 
 func _add_test_items() -> void:
-	var placements := [["tow_hook", Vector2i(0, 0)], ["filament", Vector2i(2, 0)], ["battery", Vector2i(4, 0)]]
+	var placements := [["tow_hook", Vector2i(0, 0)], ["filament", Vector2i(2, 0)], ["battery", Vector2i(4, 0)], ["iron_ore", Vector2i(0,6)], ["iron_ore", Vector2i(2,6)]]
 	for p in placements:
 		var item := ItemDB.make_item(str(p[0]))
 		item["tile"] = p[1]
